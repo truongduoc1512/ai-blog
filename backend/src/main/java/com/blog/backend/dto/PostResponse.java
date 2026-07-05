@@ -8,6 +8,7 @@ public class PostResponse {
     private Long id;
     private String title;
     private String content;
+    private String summary;
     private String authorName;
     private LocalDateTime createdAt;
 }

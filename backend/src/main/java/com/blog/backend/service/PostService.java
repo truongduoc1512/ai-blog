@@ -19,6 +19,7 @@ public class PostService {
     private final PostRepository postRepository;
     // Cần gọi UserRepository để tìm xem ông Tác giả (User) có tồn tại trong DB không
     private final UserRepository userRepository; 
+    private final GeminiService geminiService;
 
     // Hàm tạo bài viết mới
     public PostResponse createPost(PostRequest request, String username) {
@@ -26,17 +27,21 @@ public class PostService {
         User author = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy User với tên đăng nhập này!"));
 
-        // 2. Chuyển dữ liệu từ DTO sang Entity
+        // 2. Tạo bản tóm tắt tự động bằng Gemini AI
+        String summary = geminiService.generateSummary(request.getContent());
+
+        // 3. Chuyển dữ liệu từ DTO sang Entity
         Post post = Post.builder()
                 .title(request.getTitle())
                 .content(request.getContent())
+                .summary(summary)
                 .author(author) // Gắn thực thể User vào bài viết
                 .build();
 
-        // 3. Lưu xuống Database
+        // 4. Lưu xuống Database
         Post savedPost = postRepository.save(post);
 
-        // 4. Trả về Response sạch sẽ
+        // 5. Trả về Response sạch sẽ
         return mapToResponse(savedPost);
     }
 
@@ -54,6 +59,7 @@ public class PostService {
         response.setId(post.getId());
         response.setTitle(post.getTitle());
         response.setContent(post.getContent());
+        response.setSummary(post.getSummary());
         response.setAuthorName(post.getAuthor().getFullName()); // Lấy tên từ bảng User sang
         response.setCreatedAt(post.getCreatedAt());
         return response;
