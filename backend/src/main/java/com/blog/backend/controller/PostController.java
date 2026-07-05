@@ -28,4 +28,18 @@ public class PostController {
     public List<PostResponse> getAllPosts() {
         return postService.getAllPosts();
     }
+
+    @PutMapping("/{id}")
+    public PostResponse updatePost(@PathVariable Long id, @RequestBody PostRequest request) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String username = authentication.getName();
+        return postService.updatePost(id, request, username);
+    }
+
+    @DeleteMapping("/{id}")
+    public void deletePost(@PathVariable Long id) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String username = authentication.getName();
+        postService.deletePost(id, username);
+    }
 }

@@ -53,6 +53,46 @@ public class PostService {
                 .collect(Collectors.toList());
     }
 
+    // Hàm cập nhật bài viết
+    public PostResponse updatePost(Long id, PostRequest request, String username) {
+        Post post = postRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy bài viết với ID: " + id));
+
+        // Kiểm tra quyền: Chỉ cho phép chính tác giả hoặc Admin cập nhật
+        User currentUser = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy User!"));
+
+        if (!post.getAuthor().getUsername().equals(username) && !"ROLE_ADMIN".equals(currentUser.getRole())) {
+            throw new RuntimeException("Bạn không có quyền sửa bài viết này!");
+        }
+
+        post.setTitle(request.getTitle());
+        post.setContent(request.getContent());
+        
+        // Cập nhật lại bản tóm tắt tự động nếu nội dung thay đổi
+        String summary = geminiService.generateSummary(request.getContent());
+        post.setSummary(summary);
+
+        Post updatedPost = postRepository.save(post);
+        return mapToResponse(updatedPost);
+    }
+
+    // Hàm xóa bài viết
+    public void deletePost(Long id, String username) {
+        Post post = postRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy bài viết với ID: " + id));
+
+        // Kiểm tra quyền: Chỉ cho phép chính tác giả hoặc Admin xóa
+        User currentUser = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy User!"));
+
+        if (!post.getAuthor().getUsername().equals(username) && !"ROLE_ADMIN".equals(currentUser.getRole())) {
+            throw new RuntimeException("Bạn không có quyền xóa bài viết này!");
+        }
+
+        postRepository.delete(post);
+    }
+
     // Hàm tiện ích: Biến Entity Post thành DTO PostResponse
     private PostResponse mapToResponse(Post post) {
         PostResponse response = new PostResponse();
@@ -61,6 +101,7 @@ public class PostService {
         response.setContent(post.getContent());
         response.setSummary(post.getSummary());
         response.setAuthorName(post.getAuthor().getFullName()); // Lấy tên từ bảng User sang
+        response.setAuthorUsername(post.getAuthor().getUsername()); // Lấy username để định danh duy nhất
         response.setCreatedAt(post.getCreatedAt());
         return response;
     }

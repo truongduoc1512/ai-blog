@@ -10,5 +10,6 @@ public class PostResponse {
     private String content;
     private String summary;
     private String authorName;
+    private String authorUsername;
     private LocalDateTime createdAt;
 }
