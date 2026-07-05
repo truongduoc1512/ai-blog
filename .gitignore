@@ -1,0 +1,46 @@
+# ==========================================
+# Root .gitignore for AI Blog Project
+# Covers both backend, frontend, and root
+# ==========================================
+
+# Environment variables & secrets
+**/.env
+**/.env.local
+**/.env.development.local
+**/.env.test.local
+**/.env.production.local
+
+# Archives / Compressed files (Avoid bloating & accidental secret leaks)
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# Java / Maven build directories
+**/target/
+**/build/
+.mvn/wrapper/maven-wrapper.jar
+
+# Frontend / Node dependencies
+**/node_modules/
+**/dist/
+**/.next/
+**/.nuxt/
+**/out/
+
+# IDE / Editor configurations
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.project
+.classpath
+.settings/
+.springBeans
+.sts4-cache/
+
+# OS specific files
+Thumbs.db
+.DS_Store
+Desktop.ini
