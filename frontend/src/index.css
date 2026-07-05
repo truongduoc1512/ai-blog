@@ -552,6 +552,7 @@ a:hover {
     background-color: #f0f2f5;
     border-radius: var(--radius-pill);
     padding: 10px 16px;
+    margin-left: 8px;
     text-align: left;
     color: var(--text-secondary);
     font-size: 14px;
@@ -1416,4 +1417,296 @@ a:hover {
     height: 100%;
     opacity: 0;
     cursor: pointer;
+}
+
+/* ==========================================================================
+   LINKEDIN PROFILE PAGE & POST CONTROLS STYLES
+   ========================================================================== */
+
+/* Post Control (Edit / Delete) Buttons */
+.post-card {
+    position: relative; /* Essential for absolute placement of control buttons */
+}
+
+.post-controls-buttons {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+}
+
+.control-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background-color: #f0f2f5;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: var(--transition-smooth);
+    border: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.control-icon-btn:hover {
+    background-color: #e4e6eb;
+    transform: scale(1.05);
+}
+
+.control-icon-btn.edit-btn:hover {
+    color: var(--primary-color);
+}
+
+.control-icon-btn.delete-btn:hover {
+    color: var(--error-color);
+}
+
+/* User Circular Image displays */
+.header-avatar-img {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.profile-avatar-img-large {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid var(--primary-color);
+}
+
+.create-post-avatar-img,
+.modal-user-avatar-img {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+/* Profile View Container */
+.profile-page-container {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    max-width: 1000px;
+    margin: 0 auto 32px auto;
+}
+
+.profile-header-card {
+    padding: 0 !important;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+.profile-cover-wrapper {
+    position: relative;
+    height: 260px;
+    width: 100%;
+    background-color: #e2e8f0;
+}
+
+.profile-cover-default {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, var(--primary-color) 0%, #00adb5 100%);
+}
+
+.profile-cover-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cover-camera-trigger {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.9);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: var(--transition-smooth);
+    box-shadow: var(--shadow-md);
+    z-index: 5;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.cover-camera-trigger:hover {
+    background-color: white;
+    transform: scale(1.05);
+}
+
+.profile-header-meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 0 24px;
+    position: relative;
+    margin-top: -60px;
+    margin-bottom: 16px;
+    z-index: 10;
+}
+
+.profile-avatar-overlapping-wrapper {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    border: 4px solid var(--card-bg);
+    background-color: var(--card-bg);
+    box-shadow: var(--shadow-md);
+}
+
+.profile-avatar-overlapping-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.profile-avatar-overlapping-default {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background-color: var(--primary-color);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 48px;
+    font-weight: 800;
+}
+
+.avatar-camera-trigger {
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background-color: #f0f2f5;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: var(--transition-smooth);
+    border: 2.5px solid var(--card-bg);
+    box-shadow: var(--shadow-sm);
+    z-index: 15;
+}
+
+.avatar-camera-trigger:hover {
+    background-color: #e4e6eb;
+    transform: scale(1.05);
+}
+
+.profile-action-btn-group {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.profile-text-details {
+    padding: 0 24px 24px 24px;
+}
+
+.profile-full-name-title {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.profile-bio-text {
+    font-size: 14.5px;
+    color: var(--text-secondary);
+    margin-top: 6px;
+    white-space: pre-line;
+}
+
+.profile-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-top: 16px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.profile-badge-item {
+    display: flex;
+    align-items: center;
+    background-color: #f0f2f5;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+}
+
+.profile-badge-item.role-badge {
+    color: var(--primary-color);
+    background-color: var(--primary-light);
+    font-weight: 600;
+}
+
+.profile-text-fields-edit-mode {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.profile-split-feed-layout {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 24px;
+    align-items: start;
+}
+
+@media (max-width: 800px) {
+    .profile-split-feed-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+.info-details-card h3 {
+    font-size: 15px;
+    font-weight: 700;
+    border-bottom: 1px solid var(--primary-border);
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    color: var(--text-primary);
+}
+
+.info-stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13.5px;
+    padding: 8px 0;
+    border-bottom: 1px dashed rgba(0, 0, 0, 0.08);
+}
+
+.info-stat-row:last-child {
+    border-bottom: none;
+}
+
+.info-stat-label {
+    color: var(--text-secondary);
+}
+
+.info-stat-number {
+    font-weight: 600;
+    color: var(--text-primary);
 }

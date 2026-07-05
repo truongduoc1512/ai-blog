@@ -36,7 +36,11 @@ import {
   ListOrdered,
   Table as TableIcon,
   Globe,
-  Palette
+  Palette,
+  Edit3,
+  Trash2,
+  Camera,
+  Save
 } from 'lucide-react';
 import './App.css';
 
@@ -54,8 +58,21 @@ function App() {
   const [toasts, setToasts] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   
-  // New State for Detailed Post View Modal
+  // Custom navigation state
+  const [view, setView] = useState('feed'); // 'feed' or 'profile'
+
+  // Custom User Profile customization states (LinkedIn-like)
+  const [profileBio, setProfileBio] = useState('Hãy chia sẻ một chút về lĩnh vực nghiên cứu của bạn...');
+  const [profileAvatar, setProfileAvatar] = useState('');
+  const [profileCover, setProfileCover] = useState('');
+  const [profileName, setProfileName] = useState('');
+  const [isEditingProfileText, setIsEditingProfileText] = useState(false);
+  const [tempBio, setTempBio] = useState('');
+  const [tempName, setTempName] = useState('');
+
+  // Detailed view & edit states
   const [activePostDetail, setActivePostDetail] = useState(null);
+  const [editingPost, setEditingPost] = useState(null); // post being edited
 
   // Form States
   const [loginUsername, setLoginUsername] = useState('');
@@ -77,11 +94,32 @@ function App() {
   // Editor Ref for Uncontrolled rich text input
   const editorRef = useRef(null);
   const fileInputRef = useRef(null);
+  const avatarInputRef = useRef(null);
+  const coverInputRef = useRef(null);
 
   // Fetch posts on mount
   useEffect(() => {
     fetchPosts();
   }, []);
+
+  // Sync profile details when user changes
+  useEffect(() => {
+    if (user) {
+      const savedProfile = localStorage.getItem(`profile_${user.username}`);
+      if (savedProfile) {
+        const parsed = JSON.parse(savedProfile);
+        setProfileBio(parsed.bio || 'Hãy chia sẻ một chút về lĩnh vực nghiên cứu của bạn...');
+        setProfileAvatar(parsed.avatar || '');
+        setProfileCover(parsed.coverPhoto || '');
+        setProfileName(parsed.fullName || user.fullName || user.username);
+      } else {
+        setProfileBio('Hãy chia sẻ một chút về lĩnh vực nghiên cứu của bạn...');
+        setProfileAvatar('');
+        setProfileCover('');
+        setProfileName(user.fullName || user.username);
+      }
+    }
+  }, [user]);
 
   const fetchPosts = async () => {
     setPostsLoading(true);
@@ -212,11 +250,25 @@ function App() {
   const handleLogout = () => {
     setUser(null);
     localStorage.removeItem('user');
+    setView('feed'); // Go back to feed on logout
     showToast('Đăng xuất thành công.', 'success');
   };
 
-  // Create Post handler
-  const handleCreatePost = async (e) => {
+  // Pre-fill editable content when editing post is opened
+  useEffect(() => {
+    if (activeModal === 'createPost' && editorRef.current) {
+      if (editingPost) {
+        editorRef.current.innerHTML = editingPost.content;
+        setPostTitle(editingPost.title);
+      } else {
+        editorRef.current.innerHTML = '';
+        setPostTitle('');
+      }
+    }
+  }, [activeModal, editingPost]);
+
+  // Create or Edit Post handler
+  const handleCreateOrEditPost = async (e) => {
     e.preventDefault();
     if (!user) return;
 
@@ -231,8 +283,16 @@ function App() {
 
     setPostSubmitting(true);
     try {
-      const response = await fetch(`${API_BASE}/posts`, {
-        method: 'POST',
+      let url = `${API_BASE}/posts`;
+      let method = 'POST';
+
+      if (editingPost) {
+        url = `${API_BASE}/posts/${editingPost.id}`;
+        method = 'PUT';
+      }
+
+      const response = await fetch(url, {
+        method: method,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${user.token}`
@@ -241,21 +301,60 @@ function App() {
       });
 
       if (response.ok) {
-        showToast('Đăng bài viết mới thành công!', 'success');
+        showToast(editingPost ? 'Cập nhật bài viết thành công!' : 'Đăng bài viết mới thành công!', 'success');
         setPostTitle('');
         if (editorRef.current) {
-          editorRef.current.innerHTML = ''; // Clear editor contents
+          editorRef.current.innerHTML = '';
         }
-        setActiveModal(null); // Close creation modal
+        setEditingPost(null);
+        setActiveModal(null);
         fetchPosts();
       } else {
-        showToast('Có lỗi xảy ra khi tạo bài viết.', 'error');
+        showToast(editingPost ? 'Không thể cập nhật bài viết.' : 'Có lỗi xảy ra khi tạo bài viết.', 'error');
       }
     } catch (e) {
       showToast('Không thể kết nối đến máy chủ.', 'error');
     } finally {
       setPostSubmitting(false);
     }
+  };
+
+  // Delete Post handler
+  const handleDeletePost = async (e, postId) => {
+    e.stopPropagation(); // Avoid triggering card detailed view modal
+    if (!user) return;
+
+    if (!window.confirm('Bạn có chắc chắn muốn xóa bài viết này không? Thao tác này không thể hoàn tác.')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE}/posts/${postId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${user.token}`
+        }
+      });
+
+      if (response.ok) {
+        showToast('Xóa bài viết thành công!', 'success');
+        fetchPosts();
+        if (activePostDetail && activePostDetail.id === postId) {
+          setActivePostDetail(null);
+        }
+      } else {
+        showToast('Không thể xóa bài viết này. Có thể bạn không phải chủ bài viết.', 'error');
+      }
+    } catch (e) {
+      showToast('Không thể kết nối đến máy chủ.', 'error');
+    }
+  };
+
+  // Trigger post editing
+  const handleStartEditPost = (e, post) => {
+    e.stopPropagation(); // Avoid triggering card detailed view
+    setEditingPost(post);
+    setActiveModal('createPost');
   };
 
   // WYSIWYG Editor Actions
@@ -312,6 +411,75 @@ function App() {
     }
   };
 
+  // Avatar Upload Handler
+  const handleAvatarFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file && user) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64Url = event.target.result;
+        setProfileAvatar(base64Url);
+        saveProfileData(base64Url, profileCover, profileBio, profileName);
+        showToast('Cập nhật ảnh đại diện thành công!', 'success');
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    }
+  };
+
+  // Cover Photo Upload Handler
+  const handleCoverFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file && user) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64Url = event.target.result;
+        setProfileCover(base64Url);
+        saveProfileData(profileAvatar, base64Url, profileBio, profileName);
+        showToast('Cập nhật ảnh bìa thành công!', 'success');
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    }
+  };
+
+  // Save profile helper to localStorage
+  const saveProfileData = (avatar, cover, bio, name) => {
+    if (!user) return;
+    const profileObj = {
+      avatar,
+      coverPhoto: cover,
+      bio,
+      fullName: name
+    };
+    localStorage.setItem(`profile_${user.username}`, JSON.stringify(profileObj));
+    
+    // Update local user full name as well to reflect everywhere
+    const updatedUser = { ...user, fullName: name };
+    setUser(updatedUser);
+    localStorage.setItem('user', JSON.stringify(updatedUser));
+  };
+
+  // Handle opening text edits for profile
+  const handleStartEditProfileText = () => {
+    setTempName(profileName);
+    setTempBio(profileBio);
+    setIsEditingProfileText(true);
+  };
+
+  // Save profile text edits
+  const handleSaveProfileText = () => {
+    if (!tempName.trim()) {
+      showToast('Họ tên không được để trống!', 'error');
+      return;
+    }
+    setProfileName(tempName);
+    setProfileBio(tempBio);
+    saveProfileData(profileAvatar, profileCover, tempBio, tempName);
+    setIsEditingProfileText(false);
+    showToast('Cập nhật thông tin cá nhân thành công!', 'success');
+  };
+
   // Format date helper
   const formatDate = (dateString) => {
     if (!dateString) return '';
@@ -341,6 +509,18 @@ function App() {
     );
   });
 
+  // Filter only current user's posts
+  const userOwnedPosts = filteredPosts.filter(post => {
+    if (!user) return false;
+    // Match by authorUsername first, with fallback to authorName matching
+    return (
+      (post.authorUsername && post.authorUsername === user.username) ||
+      post.authorName === user.username ||
+      post.authorName === user.fullName ||
+      post.authorName === profileName
+    );
+  });
+
   // Get user avatar initials
   const getAvatarInitials = (name) => {
     if (!name) return 'U';
@@ -350,6 +530,7 @@ function App() {
   // Handle clicking on Create Post horizontal bar
   const handleOpenCreatePost = () => {
     if (user) {
+      setEditingPost(null); // Not editing
       setActiveModal('createPost');
     } else {
       showToast('Vui lòng đăng nhập để đăng bài viết!', 'error');
@@ -367,13 +548,25 @@ function App() {
     return text.substring(0, maxLength) + '...';
   };
 
+  // Helper check if current user is owner of a post
+  const isPostOwner = (post) => {
+    if (!user) return false;
+    return (
+      (post.authorUsername && post.authorUsername === user.username) ||
+      post.authorName === user.username ||
+      post.authorName === user.fullName ||
+      post.authorName === profileName ||
+      user.role === 'ROLE_ADMIN'
+    );
+  };
+
   return (
     <div className="facebook-theme">
       {/* Brand Header */}
       <header className="app-header">
         <div className="header-container">
           <div className="header-left">
-            <div className="brand">
+            <div className="brand" onClick={() => setView('feed')} style={{ cursor: 'pointer' }}>
               <BookOpen className="brand-icon" />
               <span className="brand-text">Science<span>Blog</span></span>
             </div>
@@ -394,18 +587,31 @@ function App() {
               )}
             </div>
           </div>
-
-
           
           <div className="header-right">
             <nav className="auth-nav">
               {user ? (
                 <div className="user-profile-menu">
-                  <div className="header-avatar" title={user.fullName || user.username}>
-                    {getAvatarInitials(user.fullName || user.username)}
-                  </div>
-                  <div className="user-profile-info">
-                    <div className="user-name-title">{user.fullName || user.username}</div>
+                  {profileAvatar ? (
+                    <img 
+                      src={profileAvatar} 
+                      className="header-avatar-img" 
+                      alt="Avatar"
+                      onClick={() => setView('profile')}
+                      style={{ cursor: 'pointer' }}
+                    />
+                  ) : (
+                    <div 
+                      className="header-avatar" 
+                      title={profileName || user.username}
+                      onClick={() => setView('profile')}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      {getAvatarInitials(profileName || user.username)}
+                    </div>
+                  )}
+                  <div className="user-profile-info" onClick={() => setView('profile')} style={{ cursor: 'pointer' }}>
+                    <div className="user-name-title">{profileName || user.username}</div>
                   </div>
                   <button className="btn btn-outline btn-sm" onClick={handleLogout}>Đăng xuất</button>
                 </div>
@@ -422,175 +628,426 @@ function App() {
 
       {/* Main Layout - 2 Columns (1/3 Left, 2/3 Right) */}
       <main className="main-layout">
-        <div className="layout-container">
-          
-          {/* Left Column (1/3 space) */}
-          <aside className="sidebar-left">
-            {/* User Profile Card */}
-            <div className="card profile-widget-card">
-              {user ? (
-                <div className="profile-widget-content">
-                  <div className="profile-avatar-large">
-                    {getAvatarInitials(user.fullName || user.username)}
+        
+        {/* VIEW 1: MAIN BLOG FEED TIMELINE */}
+        {view === 'feed' && (
+          <div className="layout-container">
+            
+            {/* Left Column (1/3 space) */}
+            <aside className="sidebar-left">
+              {/* User Profile Card */}
+              <div className="card profile-widget-card">
+                {user ? (
+                  <div className="profile-widget-content">
+                    {profileAvatar ? (
+                      <img src={profileAvatar} className="profile-avatar-img-large" alt="Avatar" />
+                    ) : (
+                      <div className="profile-avatar-large">
+                        {getAvatarInitials(profileName || user.username)}
+                      </div>
+                    )}
+                    <h3 className="profile-name-text">{profileName || user.username}</h3>
+                    <p className="profile-username-sub">@{user.username}</p>
+                    <span className="user-role-badge">{user.role === 'ROLE_ADMIN' ? 'Admin' : 'Thành viên'}</span>
+                    
+                    <button 
+                      className="btn btn-primary btn-block view-profile-btn" 
+                      onClick={() => setView('profile')}
+                    >
+                      Xem trang cá nhân
+                    </button>
                   </div>
-                  <h3 className="profile-name-text">{user.fullName || user.username}</h3>
-                  <p className="profile-username-sub">@{user.username}</p>
-                  <span className="user-role-badge">{user.role === 'ROLE_ADMIN' ? 'Admin' : 'Thành viên'}</span>
-                  
+                ) : (
+                  <div className="profile-widget-content guest-widget">
+                    <div className="profile-avatar-large guest-avatar">G</div>
+                    <h3 className="profile-name-text">Khách truy cập</h3>
+                    <p className="profile-username-sub">Đăng nhập để xem trang cá nhân</p>
+                    <button className="btn btn-outline btn-block" onClick={() => setActiveModal('login')}>
+                      Đăng nhập tài khoản
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Sidebar Navigation Items */}
+              <div className="sidebar-nav-menu">
+                <div className="nav-menu-item active">
+                  <Home className="nav-menu-icon" />
+                  <span>Bản tin bài viết</span>
+                </div>
+                <div className="nav-menu-item" onClick={() => showToast('Tính năng Bạn bè sẽ được thêm sau!', 'success')}>
+                  <Users className="nav-menu-icon" />
+                  <span>Bạn bè</span>
+                </div>
+                <div className="nav-menu-item" onClick={() => showToast('Tính năng Nhóm sẽ được thêm sau!', 'success')}>
+                  <Users className="nav-menu-icon" />
+                  <span>Nhóm</span>
+                </div>
+                <div className="nav-menu-item" onClick={() => showToast('Tính năng Đã lưu sẽ được thêm sau!', 'success')}>
+                  <Bookmark className="nav-menu-icon" />
+                  <span>Đã lưu</span>
+                </div>
+                <div className="nav-menu-item" onClick={() => showToast('Tính năng Kỷ niệm sẽ được thêm sau!', 'success')}>
+                  <History className="nav-menu-icon" />
+                  <span>Kỷ niệm</span>
+                </div>
+                
+                <div className="sidebar-separator"></div>
+                
+                {/* API Reference Link Widget */}
+                <div className="card sidebar-card api-reference-card">
+                  <h4>OpenAPI Swagger Docs</h4>
+                  <p>Khám phá tài liệu đặc tả API chuẩn của dự án.</p>
+                  <a href="http://localhost:8080/swagger-ui/index.html" target="_blank" rel="noreferrer" className="api-link-sidebar">
+                    <span>Mở Swagger UI</span>
+                    <ExternalLink className="api-link-icon" />
+                  </a>
+                </div>
+              </div>
+            </aside>
+
+            {/* Right Column (2/3 space) */}
+            <section className="feed-right">
+              {/* Horizontal Create Post Bar */}
+              <div className="card create-post-bar-card">
+                <div className="create-post-top-row">
+                  {profileAvatar ? (
+                    <img src={profileAvatar} className="create-post-avatar-img" alt="Avatar" />
+                  ) : (
+                    <div className="create-post-avatar">
+                      {user ? getAvatarInitials(profileName || user.username) : 'G'}
+                    </div>
+                  )}
+                  <button className="create-post-trigger-input" onClick={handleOpenCreatePost}>
+                    {user ? `${profileName || user.username}, hãy chia sẻ bài báo, nghiên cứu hoặc khám phá của bạn...` : 'Hãy chia sẻ bài báo, nghiên cứu hoặc khám phá của bạn...'}
+                  </button>
+                </div>
+                <div className="create-post-divider"></div>
+                <div className="create-post-actions-row">
+                  <button className="action-item-btn" onClick={handleOpenCreatePost}>
+                    <Video className="action-icon red-icon" />
+                    <span>Video trực tiếp</span>
+                  </button>
+                  <button className="action-item-btn" onClick={handleOpenCreatePost}>
+                    <ImageIcon className="action-icon green-icon" />
+                    <span>Ảnh/video</span>
+                  </button>
+                  <button className="action-item-btn" onClick={handleOpenCreatePost}>
+                    <Smile className="action-icon yellow-icon" />
+                    <span>Cảm xúc/hoạt động</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Post Feed List */}
+              <div className="posts-list">
+                {postsLoading ? (
+                  <div className="loading-spinner-container">
+                    <div className="spinner"></div>
+                    <p>Đang tải dữ liệu bài viết...</p>
+                  </div>
+                ) : filteredPosts.length === 0 ? (
+                  <div className="card empty-feed-card">
+                    {searchQuery ? 'Không tìm thấy bài viết nào phù hợp với từ khóa.' : 'Chưa có bài viết nào được đăng tải. Hãy là người đầu tiên chia sẻ nghiên cứu!'}
+                  </div>
+                ) : (
+                  filteredPosts.map(post => {
+                    const hasSummary = post.summary && post.summary.trim() !== '' && !post.summary.includes("Không thể tạo bản tóm tắt tự động");
+                    const isOwner = isPostOwner(post);
+                    return (
+                      <article className="post-card" key={post.id}>
+                        <div className="post-header-row">
+                          <div className="post-author-avatar">
+                            {getAvatarInitials(post.authorName)}
+                          </div>
+                          <div className="post-author-meta">
+                            <h4 className="post-author-name">{post.authorName}</h4>
+                            <span className="post-time-meta">{formatDate(post.createdAt)}</span>
+                          </div>
+                          
+                          {/* Top Right Edit & Delete controls */}
+                          {isOwner && (
+                            <div className="post-controls-buttons">
+                              <button 
+                                className="control-icon-btn edit-btn" 
+                                onClick={(e) => handleStartEditPost(e, post)}
+                                title="Chỉnh sửa bài viết"
+                              >
+                                <Edit3 size={14} />
+                              </button>
+                              <button 
+                                className="control-icon-btn delete-btn" 
+                                onClick={(e) => handleDeletePost(e, post.id)}
+                                title="Xóa bài viết"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        
+                        <h3 className="post-title post-title-link" onClick={() => setActivePostDetail(post)}>
+                          {post.title}
+                        </h3>
+                        
+                        {hasSummary && (
+                          <div className="ai-summary-block ai-summary-link" onClick={() => setActivePostDetail(post)}>
+                            <Cpu className="ai-icon" />
+                            <div className="ai-summary-text">{post.summary}</div>
+                          </div>
+                        )}
+                        
+                        <div className="post-content-preview">
+                          {getPlainTextPreview(post.content)}
+                          <button className="read-more-btn" onClick={() => setActivePostDetail(post)}>
+                            Xem chi tiết & đọc toàn văn...
+                          </button>
+                        </div>
+
+                        <div className="post-feedback-divider"></div>
+                        <div className="post-feedback-actions">
+                          <button className="feedback-btn" onClick={() => showToast('Cảm ơn bạn đã thích bài viết!', 'success')}>
+                            <ThumbsUp className="feedback-icon" />
+                            <span>Thích</span>
+                          </button>
+                          <button className="feedback-btn" onClick={() => setActivePostDetail(post)}>
+                            <MessageSquare className="feedback-icon" />
+                            <span>Bình luận</span>
+                          </button>
+                          <button className="feedback-btn" onClick={() => showToast('Đã sao chép liên kết chia sẻ!', 'success')}>
+                            <Share2 className="feedback-icon" />
+                            <span>Chia sẻ</span>
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+
+          </div>
+        )}
+
+        {/* VIEW 2: LINKEDIN-STYLE DETAILED PROFILE PAGE */}
+        {view === 'profile' && user && (
+          <div className="profile-page-container">
+            {/* LinkedIn-style profile header card */}
+            <div className="card profile-header-card">
+              {/* Cover Photo block */}
+              <div className="profile-cover-wrapper">
+                {profileCover ? (
+                  <img src={profileCover} className="profile-cover-img" alt="Cover" />
+                ) : (
+                  <div className="profile-cover-default"></div>
+                )}
+                {/* Upload cover camera trigger */}
+                <button 
+                  className="cover-camera-trigger" 
+                  onClick={() => coverInputRef.current.click()}
+                  title="Thay đổi ảnh bìa"
+                >
+                  <Camera size={18} />
+                </button>
+                <input 
+                  type="file" 
+                  ref={coverInputRef} 
+                  accept="image/*" 
+                  style={{ display: 'none' }} 
+                  onChange={handleCoverFileChange} 
+                />
+              </div>
+
+              {/* Avatar overlapping cover photo */}
+              <div className="profile-header-meta-row">
+                <div className="profile-avatar-overlapping-wrapper">
+                  {profileAvatar ? (
+                    <img src={profileAvatar} className="profile-avatar-overlapping-img" alt="Avatar" />
+                  ) : (
+                    <div className="profile-avatar-overlapping-default">
+                      {getAvatarInitials(profileName || user.username)}
+                    </div>
+                  )}
+                  {/* Upload avatar camera trigger */}
                   <button 
-                    className="btn btn-primary btn-block view-profile-btn" 
-                    onClick={() => showToast('Chức năng trang cá nhân chi tiết đang được phát triển!', 'success')}
+                    className="avatar-camera-trigger" 
+                    onClick={() => avatarInputRef.current.click()}
+                    title="Thay đổi ảnh đại diện"
                   >
-                    Xem trang cá nhân
+                    <Camera size={14} />
+                  </button>
+                  <input 
+                    type="file" 
+                    ref={avatarInputRef} 
+                    accept="image/*" 
+                    style={{ display: 'none' }} 
+                    onChange={handleAvatarFileChange} 
+                  />
+                </div>
+
+                {/* Profile Edit Text values trigger */}
+                <div className="profile-action-btn-group">
+                  {isEditingProfileText ? (
+                    <button className="btn btn-primary" onClick={handleSaveProfileText}>
+                      <Save size={15} />
+                      <span>Lưu lại</span>
+                    </button>
+                  ) : (
+                    <button className="btn btn-outline" onClick={handleStartEditProfileText}>
+                      <Edit3 size={15} />
+                      <span>Chỉnh sửa thông tin</span>
+                    </button>
+                  )}
+                  <button className="btn btn-outline" onClick={() => setView('feed')}>
+                    Quay lại bản tin
                   </button>
                 </div>
-              ) : (
-                <div className="profile-widget-content guest-widget">
-                  <div className="profile-avatar-large guest-avatar">G</div>
-                  <h3 className="profile-name-text">Khách truy cập</h3>
-                  <p className="profile-username-sub">Đăng nhập để xem trang cá nhân</p>
-                  <button className="btn btn-outline btn-block" onClick={() => setActiveModal('login')}>
-                    Đăng nhập tài khoản
-                  </button>
-                </div>
-              )}
-            </div>
+              </div>
 
-            {/* Sidebar Navigation Items (Styled like Facebook Left Sidebar) */}
-            <div className="sidebar-nav-menu">
-              <div className="nav-menu-item active">
-                <Home className="nav-menu-icon" />
-                <span>Bản tin bài viết</span>
-              </div>
-              <div className="nav-menu-item" onClick={() => showToast('Tính năng Bạn bè sẽ được thêm sau!', 'success')}>
-                <Users className="nav-menu-icon" />
-                <span>Bạn bè</span>
-              </div>
-              <div className="nav-menu-item" onClick={() => showToast('Tính năng Nhóm sẽ được thêm sau!', 'success')}>
-                <Users className="nav-menu-icon" />
-                <span>Nhóm</span>
-              </div>
-              <div className="nav-menu-item" onClick={() => showToast('Tính năng Đã lưu sẽ được thêm sau!', 'success')}>
-                <Bookmark className="nav-menu-icon" />
-                <span>Đã lưu</span>
-              </div>
-              <div className="nav-menu-item" onClick={() => showToast('Tính năng Kỷ niệm sẽ được thêm sau!', 'success')}>
-                <History className="nav-menu-icon" />
-                <span>Kỷ niệm</span>
-              </div>
-              
-              <div className="sidebar-separator"></div>
-              
-              {/* API Reference Link Widget */}
-              <div className="card sidebar-card api-reference-card">
-                <h4>OpenAPI Swagger Docs</h4>
-                <p>Khám phá tài liệu đặc tả API chuẩn của dự án.</p>
-                <a href="http://localhost:8080/swagger-ui/index.html" target="_blank" rel="noreferrer" className="api-link-sidebar">
-                  <span>Mở Swagger UI</span>
-                  <ExternalLink className="api-link-icon" />
-                </a>
-              </div>
-            </div>
-          </aside>
-
-          {/* Right Column (2/3 space) */}
-          <section className="feed-right">
-            {/* Facebook-style Horizontal Create Post Bar */}
-            <div className="card create-post-bar-card">
-              <div className="create-post-top-row">
-                <div className="create-post-avatar">
-                  {user ? getAvatarInitials(user.fullName || user.username) : 'G'}
-                </div>
-                <button className="create-post-trigger-input" onClick={handleOpenCreatePost}>
-                  {user ? `${user.fullName || user.username}, hãy chia sẻ bài báo, nghiên cứu hoặc khám phá của bạn...` : 'Hãy chia sẻ bài báo, nghiên cứu hoặc khám phá của bạn...'}
-                </button>
-              </div>
-              <div className="create-post-divider"></div>
-              <div className="create-post-actions-row">
-                <button className="action-item-btn" onClick={handleOpenCreatePost}>
-                  <Video className="action-icon red-icon" />
-                  <span>Video trực tiếp</span>
-                </button>
-                <button className="action-item-btn" onClick={handleOpenCreatePost}>
-                  <ImageIcon className="action-icon green-icon" />
-                  <span>Ảnh/video</span>
-                </button>
-                <button className="action-item-btn" onClick={handleOpenCreatePost}>
-                  <Smile className="action-icon yellow-icon" />
-                  <span>Cảm xúc/hoạt động</span>
-                </button>
+              {/* Profile Bio Details text */}
+              <div className="profile-text-details">
+                {isEditingProfileText ? (
+                  <div className="profile-text-fields-edit-mode">
+                    <div className="form-group">
+                      <label>Họ và tên hiển thị</label>
+                      <input 
+                        type="text" 
+                        value={tempName} 
+                        onChange={(e) => setTempName(e.target.value)} 
+                        placeholder="Nhập họ và tên hiển thị..."
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label>Giới thiệu bản thân (Lĩnh vực nghiên cứu, tiểu sử ngắn)</label>
+                      <textarea 
+                        value={tempBio} 
+                        onChange={(e) => setTempBio(e.target.value)} 
+                        placeholder="Nhập thông tin nghiên cứu hoặc giới thiệu bản thân..."
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <h2 className="profile-full-name-title">{profileName}</h2>
+                    <p className="profile-bio-text">{profileBio}</p>
+                    <div className="profile-badges-row">
+                      <span className="profile-badge-item">@{user.username}</span>
+                      <span className="profile-badge-item role-badge">{user.role === 'ROLE_ADMIN' ? 'Admin' : 'Thành viên'}</span>
+                      <span className="profile-badge-item email-badge">{user.email}</span>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Post Feed */}
-            <div className="posts-list">
-              {postsLoading ? (
-                <div className="loading-spinner-container">
-                  <div className="spinner"></div>
-                  <p>Đang tải dữ liệu bài viết...</p>
+            {/* Split layout for Profile page: User posts list */}
+            <div className="profile-split-feed-layout">
+              <div className="profile-left-column-info">
+                <div className="card info-details-card">
+                  <h3>Hoạt động khoa học</h3>
+                  <div className="info-stat-row">
+                    <span className="info-stat-label">Tổng số bài báo đã đăng:</span>
+                    <span className="info-stat-number">{userOwnedPosts.length}</span>
+                  </div>
+                  <div className="info-stat-row">
+                    <span className="info-stat-label">Quyền hạn hệ thống:</span>
+                    <span className="info-stat-number" style={{ color: 'var(--primary-color)', fontWeight: 'bold' }}>
+                      {user.role === 'ROLE_ADMIN' ? 'Administrator' : 'Thành viên đóng góp'}
+                    </span>
+                  </div>
+                  <div className="info-stat-row">
+                    <span className="info-stat-label">Ngày tham gia:</span>
+                    <span className="info-stat-number">Tháng 7, 2026</span>
+                  </div>
                 </div>
-              ) : filteredPosts.length === 0 ? (
-                <div className="card empty-feed-card">
-                  {searchQuery ? 'Không tìm thấy bài viết nào phù hợp với từ khóa.' : 'Chưa có bài viết nào được đăng tải. Hãy là người đầu tiên chia sẻ nghiên cứu!'}
-                </div>
-              ) : (
-                filteredPosts.map(post => {
-                  const hasSummary = post.summary && post.summary.trim() !== '' && !post.summary.includes("Không thể tạo bản tóm tắt tự động");
-                  return (
-                    <article className="post-card" key={post.id}>
-                      <div className="post-header-row">
-                        <div className="post-author-avatar">
-                          {getAvatarInitials(post.authorName)}
-                        </div>
-                        <div className="post-author-meta">
-                          <h4 className="post-author-name">{post.authorName}</h4>
-                          <span className="post-time-meta">{formatDate(post.createdAt)}</span>
-                        </div>
-                      </div>
-                      
-                      <h3 className="post-title post-title-link" onClick={() => setActivePostDetail(post)}>
-                        {post.title}
-                      </h3>
-                      
-                      {hasSummary && (
-                        <div className="ai-summary-block ai-summary-link" onClick={() => setActivePostDetail(post)}>
-                          <Cpu className="ai-icon" />
-                          <div className="ai-summary-text">{post.summary}</div>
-                        </div>
-                      )}
-                      
-                      {/* Only display snippet preview in main page */}
-                      <div className="post-content-preview">
-                        {getPlainTextPreview(post.content)}
-                        <button className="read-more-btn" onClick={() => setActivePostDetail(post)}>
-                          Xem chi tiết & đọc toàn văn...
-                        </button>
-                      </div>
+              </div>
 
-                      {/* Post interactive action bar (Facebook-like) */}
-                      <div className="post-feedback-divider"></div>
-                      <div className="post-feedback-actions">
-                        <button className="feedback-btn" onClick={() => showToast('Cảm ơn bạn đã thích bài viết!', 'success')}>
-                          <ThumbsUp className="feedback-icon" />
-                          <span>Thích</span>
-                        </button>
-                        <button className="feedback-btn" onClick={() => setActivePostDetail(post)}>
-                          <MessageSquare className="feedback-icon" />
-                          <span>Bình luận</span>
-                        </button>
-                        <button className="feedback-btn" onClick={() => showToast('Đã sao chép liên kết chia sẻ!', 'success')}>
-                          <Share2 className="feedback-icon" />
-                          <span>Chia sẻ</span>
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })
-              )}
+              <div className="profile-right-column-feed">
+                <div className="section-header" style={{ marginBottom: '16px' }}>
+                  <PenTool className="section-icon" />
+                  <h2>Các nghiên cứu & Bài viết của bạn ({userOwnedPosts.length})</h2>
+                </div>
+
+                <div className="posts-list">
+                  {userOwnedPosts.length === 0 ? (
+                    <div className="card empty-feed-card" style={{ padding: '32px' }}>
+                      Bạn chưa đăng tải bài báo khoa học hay khám phá nào. Hãy quay lại Bản tin để viết bài đầu tiên!
+                    </div>
+                  ) : (
+                    userOwnedPosts.map(post => {
+                      const hasSummary = post.summary && post.summary.trim() !== '' && !post.summary.includes("Không thể tạo bản tóm tắt tự động");
+                      return (
+                        <article className="post-card" key={post.id}>
+                          <div className="post-header-row">
+                            <div className="post-author-avatar">
+                              {getAvatarInitials(post.authorName)}
+                            </div>
+                            <div className="post-author-meta">
+                              <h4 className="post-author-name">{post.authorName}</h4>
+                              <span className="post-time-meta">{formatDate(post.createdAt)}</span>
+                            </div>
+                            
+                            {/* Controls buttons in top right corner of card */}
+                            <div className="post-controls-buttons">
+                              <button 
+                                className="control-icon-btn edit-btn" 
+                                onClick={(e) => handleStartEditPost(e, post)}
+                                title="Chỉnh sửa bài viết"
+                              >
+                                <Edit3 size={14} />
+                              </button>
+                              <button 
+                                className="control-icon-btn delete-btn" 
+                                onClick={(e) => handleDeletePost(e, post.id)}
+                                title="Xóa bài viết"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                          
+                          <h3 className="post-title post-title-link" onClick={() => setActivePostDetail(post)}>
+                            {post.title}
+                          </h3>
+                          
+                          {hasSummary && (
+                            <div className="ai-summary-block ai-summary-link" onClick={() => setActivePostDetail(post)}>
+                              <Cpu className="ai-icon" />
+                              <div className="ai-summary-text">{post.summary}</div>
+                            </div>
+                          )}
+                          
+                          <div className="post-content-preview">
+                            {getPlainTextPreview(post.content)}
+                            <button className="read-more-btn" onClick={() => setActivePostDetail(post)}>
+                              Xem chi tiết & đọc toàn văn...
+                            </button>
+                          </div>
+
+                          <div className="post-feedback-divider"></div>
+                          <div className="post-feedback-actions">
+                            <button className="feedback-btn" onClick={() => showToast('Cảm ơn bạn đã thích bài viết!', 'success')}>
+                              <ThumbsUp className="feedback-icon" />
+                              <span>Thích</span>
+                            </button>
+                            <button className="feedback-btn" onClick={() => setActivePostDetail(post)}>
+                              <MessageSquare className="feedback-icon" />
+                              <span>Bình luận</span>
+                            </button>
+                            <button className="feedback-btn" onClick={() => showToast('Đã sao chép liên kết chia sẻ!', 'success')}>
+                              <Share2 className="feedback-icon" />
+                              <span>Chia sẻ</span>
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
             </div>
-          </section>
-
-        </div>
+          </div>
+        )}
       </main>
 
       {/* Login Modal */}
@@ -705,24 +1162,28 @@ function App() {
         </div>
       </div>
 
-      {/* Large Create Post Modal (Facebook Style with Custom WYSIWYG Editor) */}
+      {/* Large Create or Edit Post Modal (Facebook Style with Custom WYSIWYG Editor) */}
       <div className={`modal-overlay ${activeModal === 'createPost' ? 'active' : ''}`}>
         <div className="modal-card create-post-large-modal">
           <button className="modal-close" onClick={() => setActiveModal(null)}>
             <X />
           </button>
           <div className="modal-header centered-header">
-            <h2>Tạo bài viết</h2>
+            <h2>{editingPost ? 'Chỉnh sửa bài viết' : 'Tạo bài viết'}</h2>
           </div>
           <div className="modal-separator"></div>
           
           {user && (
             <div className="create-post-user-info">
-              <div className="modal-user-avatar">
-                {getAvatarInitials(user.fullName || user.username)}
-              </div>
+              {profileAvatar ? (
+                <img src={profileAvatar} className="modal-user-avatar-img" alt="Avatar" />
+              ) : (
+                <div className="modal-user-avatar">
+                  {getAvatarInitials(profileName || user.username)}
+                </div>
+              )}
               <div className="modal-user-meta">
-                <h4 className="modal-user-name">{user.fullName || user.username}</h4>
+                <h4 className="modal-user-name">{profileName || user.username}</h4>
                 <div className="privacy-select">
                   <Globe className="privacy-icon" />
                   <span>Công khai</span>
@@ -731,7 +1192,7 @@ function App() {
             </div>
           )}
 
-          <form onSubmit={handleCreatePost} className="create-post-modal-form">
+          <form onSubmit={handleCreateOrEditPost} className="create-post-modal-form">
             <div className="form-group title-input-group">
               <input 
                 type="text" 
@@ -843,7 +1304,7 @@ function App() {
               <div 
                 ref={editorRef}
                 contentEditable={true}
-                placeholder={user ? `${user.fullName || user.username}, hãy chia sẻ chi tiết về bài báo, nghiên cứu hoặc khám phá của bạn tại đây...` : 'Hãy chia sẻ bài báo, nghiên cứu hoặc khám phá của bạn...'}
+                placeholder={user ? `${profileName || user.username}, hãy chia sẻ chi tiết về bài báo, nghiên cứu hoặc khám phá của bạn tại đây...` : 'Hãy chia sẻ bài báo, nghiên cứu hoặc khám phá của bạn...'}
                 className="rich-text-editor-area"
               ></div>
             </div>
@@ -859,14 +1320,14 @@ function App() {
             </div>
 
             <button type="submit" className="btn btn-primary btn-block btn-lg submit-post-btn" disabled={postSubmitting}>
-              <span>Đăng bài báo & Nghiên cứu</span>
+              <span>{editingPost ? 'Lưu bài báo & Cập nhật' : 'Đăng bài báo & Nghiên cứu'}</span>
               {postSubmitting && <div className="btn-spinner"></div>}
             </button>
           </form>
         </div>
       </div>
 
-      {/* Post Detailed View Modal (Facebook style overlay dialog) */}
+      {/* Post Detailed View Modal */}
       <div className={`modal-overlay ${activePostDetail ? 'active' : ''}`}>
         {activePostDetail && (
           <div className="modal-card post-detail-large-modal">
