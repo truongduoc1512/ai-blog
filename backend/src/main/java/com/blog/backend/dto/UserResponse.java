@@ -10,6 +10,9 @@ public class UserResponse {
     private String email;
     private String fullName;
     private String role;
+    private String bio;
+    private String avatar;
+    private String coverPhoto;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

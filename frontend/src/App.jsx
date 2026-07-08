@@ -72,6 +72,7 @@ function App() {
 
   // Detailed view & edit states
   const [activePostDetail, setActivePostDetail] = useState(null);
+  const [summarizingPostId, setSummarizingPostId] = useState(null);
   const [editingPost, setEditingPost] = useState(null); // post being edited
 
   // Form States
@@ -105,19 +106,10 @@ function App() {
   // Sync profile details when user changes
   useEffect(() => {
     if (user) {
-      const savedProfile = localStorage.getItem(`profile_${user.username}`);
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        setProfileBio(parsed.bio || 'Hãy chia sẻ một chút về lĩnh vực nghiên cứu của bạn...');
-        setProfileAvatar(parsed.avatar || '');
-        setProfileCover(parsed.coverPhoto || '');
-        setProfileName(parsed.fullName || user.fullName || user.username);
-      } else {
-        setProfileBio('Hãy chia sẻ một chút về lĩnh vực nghiên cứu của bạn...');
-        setProfileAvatar('');
-        setProfileCover('');
-        setProfileName(user.fullName || user.username);
-      }
+      setProfileBio(user.bio || 'Hãy chia sẻ một chút về lĩnh vực nghiên cứu của bạn...');
+      setProfileAvatar(user.avatar || '');
+      setProfileCover(user.coverPhoto || '');
+      setProfileName(user.fullName || user.username);
     }
   }, [user]);
 
@@ -389,6 +381,42 @@ function App() {
     runEditorCommand('insertHTML', tableHtml);
   };
 
+  // Summarize post on-demand action with Rate Limiting handling
+  const handleSummarizePost = async (postId) => {
+    if (!user) {
+      showToast('Vui lòng đăng nhập để sử dụng tính năng tóm tắt AI!', 'error');
+      return;
+    }
+    setSummarizingPostId(postId);
+    try {
+      const response = await fetch(`${API_BASE}/posts/${postId}/summarize`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.token}`
+        }
+      });
+
+      if (response.ok) {
+        const updatedPost = await response.json();
+        // Update local posts feed state
+        setPosts(prev => prev.map(p => p.id === postId ? updatedPost : p));
+        // Update currently active detail view state
+        setActivePostDetail(updatedPost);
+        showToast('Tạo bản tóm tắt AI thành công!', 'success');
+      } else if (response.status === 429) {
+        showToast('Bạn đã gửi quá nhiều yêu cầu tóm tắt AI. Vui lòng đợi 1 phút và thử lại!', 'error');
+      } else {
+        const errorData = await response.json().catch(() => ({}));
+        showToast(errorData.message || 'Không thể tạo bản tóm tắt lúc này. Vui lòng thử lại sau!', 'error');
+      }
+    } catch (e) {
+      showToast('Lỗi kết nối đến máy chủ API.', 'error');
+    } finally {
+      setSummarizingPostId(null);
+    }
+  };
+
   // Insert Image Link Action
   const handleInsertImageLink = () => {
     const url = prompt('Nhập đường dẫn URL hình ảnh:');
@@ -411,16 +439,102 @@ function App() {
     }
   };
 
+  // Client-side image compression helper
+  const compressImage = (base64Str, maxWidth, maxHeight, quality = 0.7) => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.src = base64Str;
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        if (height > maxHeight) {
+          width = Math.round((width * maxHeight) / height);
+          height = maxHeight;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const compressedBase64 = canvas.toDataURL('image/jpeg', quality);
+        resolve(compressedBase64);
+      };
+      img.onerror = () => {
+        resolve(base64Str);
+      };
+    });
+  };
+
+  // Save profile helper to Database
+  const saveProfileDataToDb = async (updatedFields) => {
+    if (!user) return false;
+    
+    const payload = {
+      fullName: updatedFields.fullName !== undefined ? updatedFields.fullName : profileName,
+      bio: updatedFields.bio !== undefined ? updatedFields.bio : profileBio,
+      avatar: updatedFields.avatar !== undefined ? updatedFields.avatar : profileAvatar,
+      coverPhoto: updatedFields.coverPhoto !== undefined ? updatedFields.coverPhoto : profileCover
+    };
+
+    try {
+      const response = await fetch(`${API_BASE}/users/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.token}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        // Update states
+        setProfileName(data.fullName || user.username);
+        setProfileBio(data.bio || 'Hãy chia sẻ một chút về lĩnh vực nghiên cứu của bạn...');
+        setProfileAvatar(data.avatar || '');
+        setProfileCover(data.coverPhoto || '');
+
+        // Update local session
+        const updatedUser = { 
+          ...user, 
+          fullName: data.fullName,
+          bio: data.bio,
+          avatar: data.avatar,
+          coverPhoto: data.coverPhoto
+        };
+        setUser(updatedUser);
+        localStorage.setItem('user', JSON.stringify(updatedUser));
+        return true;
+      } else {
+        showToast('Có lỗi xảy ra khi cập nhật thông tin lên máy chủ.', 'error');
+        return false;
+      }
+    } catch (e) {
+      showToast('Không thể kết nối đến máy chủ API.', 'error');
+      return false;
+    }
+  };
+
   // Avatar Upload Handler
   const handleAvatarFileChange = (e) => {
     const file = e.target.files[0];
     if (file && user) {
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         const base64Url = event.target.result;
-        setProfileAvatar(base64Url);
-        saveProfileData(base64Url, profileCover, profileBio, profileName);
-        showToast('Cập nhật ảnh đại diện thành công!', 'success');
+        const compressed = await compressImage(base64Url, 300, 300, 0.75);
+        const success = await saveProfileDataToDb({ avatar: compressed });
+        if (success) {
+          showToast('Cập nhật ảnh đại diện thành công!', 'success');
+        }
       };
       reader.readAsDataURL(file);
       e.target.value = '';
@@ -432,32 +546,17 @@ function App() {
     const file = e.target.files[0];
     if (file && user) {
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         const base64Url = event.target.result;
-        setProfileCover(base64Url);
-        saveProfileData(profileAvatar, base64Url, profileBio, profileName);
-        showToast('Cập nhật ảnh bìa thành công!', 'success');
+        const compressed = await compressImage(base64Url, 1000, 350, 0.75);
+        const success = await saveProfileDataToDb({ coverPhoto: compressed });
+        if (success) {
+          showToast('Cập nhật ảnh bìa thành công!', 'success');
+        }
       };
       reader.readAsDataURL(file);
       e.target.value = '';
     }
-  };
-
-  // Save profile helper to localStorage
-  const saveProfileData = (avatar, cover, bio, name) => {
-    if (!user) return;
-    const profileObj = {
-      avatar,
-      coverPhoto: cover,
-      bio,
-      fullName: name
-    };
-    localStorage.setItem(`profile_${user.username}`, JSON.stringify(profileObj));
-    
-    // Update local user full name as well to reflect everywhere
-    const updatedUser = { ...user, fullName: name };
-    setUser(updatedUser);
-    localStorage.setItem('user', JSON.stringify(updatedUser));
   };
 
   // Handle opening text edits for profile
@@ -468,16 +567,16 @@ function App() {
   };
 
   // Save profile text edits
-  const handleSaveProfileText = () => {
+  const handleSaveProfileText = async () => {
     if (!tempName.trim()) {
       showToast('Họ tên không được để trống!', 'error');
       return;
     }
-    setProfileName(tempName);
-    setProfileBio(tempBio);
-    saveProfileData(profileAvatar, profileCover, tempBio, tempName);
-    setIsEditingProfileText(false);
-    showToast('Cập nhật thông tin cá nhân thành công!', 'success');
+    const success = await saveProfileDataToDb({ fullName: tempName, bio: tempBio });
+    if (success) {
+      setIsEditingProfileText(false);
+      showToast('Cập nhật thông tin cá nhân thành công!', 'success');
+    }
   };
 
   // Format date helper
@@ -512,13 +611,7 @@ function App() {
   // Filter only current user's posts
   const userOwnedPosts = filteredPosts.filter(post => {
     if (!user) return false;
-    // Match by authorUsername first, with fallback to authorName matching
-    return (
-      (post.authorUsername && post.authorUsername === user.username) ||
-      post.authorName === user.username ||
-      post.authorName === user.fullName ||
-      post.authorName === profileName
-    );
+    return post.authorUsername && post.authorUsername === user.username;
   });
 
   // Get user avatar initials
@@ -553,9 +646,6 @@ function App() {
     if (!user) return false;
     return (
       (post.authorUsername && post.authorUsername === user.username) ||
-      post.authorName === user.username ||
-      post.authorName === user.fullName ||
-      post.authorName === profileName ||
       user.role === 'ROLE_ADMIN'
     );
   };
@@ -758,7 +848,11 @@ function App() {
                       <article className="post-card" key={post.id}>
                         <div className="post-header-row">
                           <div className="post-author-avatar">
-                            {getAvatarInitials(post.authorName)}
+                            {post.authorAvatar ? (
+                              <img src={post.authorAvatar} className="feed-author-avatar-img" alt="Avatar" />
+                            ) : (
+                              getAvatarInitials(post.authorName)
+                            )}
                           </div>
                           <div className="post-author-meta">
                             <h4 className="post-author-name">{post.authorName}</h4>
@@ -843,6 +937,7 @@ function App() {
                 )}
                 {/* Upload cover camera trigger */}
                 <button 
+                  type="button"
                   className="cover-camera-trigger" 
                   onClick={() => coverInputRef.current.click()}
                   title="Thay đổi ảnh bìa"
@@ -980,7 +1075,11 @@ function App() {
                         <article className="post-card" key={post.id}>
                           <div className="post-header-row">
                             <div className="post-author-avatar">
-                              {getAvatarInitials(post.authorName)}
+                              {post.authorAvatar ? (
+                                <img src={post.authorAvatar} className="feed-author-avatar-img" alt="Avatar" />
+                              ) : (
+                                getAvatarInitials(post.authorName)
+                              )}
                             </div>
                             <div className="post-author-meta">
                               <h4 className="post-author-name">{post.authorName}</h4>
@@ -1063,12 +1162,12 @@ function App() {
           <p className="modal-subheader">Đăng nhập tài khoản của bạn để viết bài và tương tác.</p>
           <form onSubmit={handleLogin}>
             <div className="form-group">
-              <label htmlFor="loginUsername">Tên đăng nhập</label>
+              <label htmlFor="loginUsername">Tên đăng nhập hoặc Email</label>
               <input 
                 type="text" 
                 id="loginUsername" 
                 required 
-                placeholder="Nhập tên đăng nhập..."
+                placeholder="Nhập tên đăng nhập hoặc email..."
                 value={loginUsername}
                 onChange={(e) => setLoginUsername(e.target.value)}
               />
@@ -1343,7 +1442,11 @@ function App() {
               {/* Post Author Info Header */}
               <div className="post-detail-author-row">
                 <div className="post-detail-avatar">
-                  {getAvatarInitials(activePostDetail.authorName)}
+                  {activePostDetail.authorAvatar ? (
+                    <img src={activePostDetail.authorAvatar} className="feed-author-avatar-img" alt="Avatar" />
+                  ) : (
+                    getAvatarInitials(activePostDetail.authorName)
+                  )}
                 </div>
                 <div className="post-detail-meta">
                   <h4 className="post-detail-author-name">{activePostDetail.authorName}</h4>
@@ -1354,14 +1457,29 @@ function App() {
               {/* Title */}
               <h1 className="post-detail-title">{activePostDetail.title}</h1>
               
-              {/* AI Summary Section */}
-              {activePostDetail.summary && !activePostDetail.summary.includes("Không thể tạo bản tóm tắt tự động") && (
+              {/* AI Summary Section / Trigger Button */}
+              {activePostDetail.summary && !activePostDetail.summary.includes("Không thể tạo bản tóm tắt tự động") && activePostDetail.summary.trim() ? (
                 <div className="ai-summary-block post-detail-ai-block">
                   <Cpu className="ai-icon" />
                   <div>
                     <strong style={{ display: 'block', fontSize: '13.5px', marginBottom: '4px', color: 'var(--primary-color)' }}>Bản tóm tắt bằng Trí tuệ nhân tạo (Gemini AI):</strong>
                     <div className="ai-summary-text">{activePostDetail.summary}</div>
                   </div>
+                </div>
+              ) : (
+                <div className="post-detail-ai-trigger-container">
+                  <button 
+                    className="ai-trigger-btn"
+                    disabled={summarizingPostId === activePostDetail.id}
+                    onClick={() => handleSummarizePost(activePostDetail.id)}
+                  >
+                    <Cpu className={`ai-trigger-icon ${summarizingPostId === activePostDetail.id ? 'spin-animation' : ''}`} />
+                    <span>
+                      {summarizingPostId === activePostDetail.id 
+                        ? 'Đang phân tích & tóm tắt bằng Gemini AI...' 
+                        : 'Tóm tắt bài viết bằng Gemini AI'}
+                    </span>
+                  </button>
                 </div>
               )}
 

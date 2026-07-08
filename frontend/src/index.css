@@ -1527,7 +1527,7 @@ a:hover {
 
 .cover-camera-trigger {
     position: absolute;
-    bottom: 16px;
+    top: 16px;
     right: 16px;
     display: flex;
     align-items: center;
@@ -1540,7 +1540,7 @@ a:hover {
     cursor: pointer;
     transition: var(--transition-smooth);
     box-shadow: var(--shadow-md);
-    z-index: 5;
+    z-index: 20;
     border: 1px solid rgba(0, 0, 0, 0.1);
 }
 
@@ -1709,4 +1709,69 @@ a:hover {
 .info-stat-number {
     font-weight: 600;
     color: var(--text-primary);
+}
+
+/* Premium AI Summary Trigger Styles */
+.post-detail-ai-trigger-container {
+    margin: 16px 0 20px 0;
+    display: flex;
+    justify-content: flex-start;
+}
+
+.ai-trigger-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    background: linear-gradient(135deg, var(--primary-color) 0%, #00a4a6 100%);
+    color: white;
+    font-weight: 600;
+    font-size: 14px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0, 134, 137, 0.2);
+    transition: all 0.2s ease-in-out;
+}
+
+.ai-trigger-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(0, 134, 137, 0.35);
+    background: linear-gradient(135deg, #00989a 0%, #00b9bb 100%);
+}
+
+.ai-trigger-btn:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+.ai-trigger-btn:disabled {
+    background: #a0aec0;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.ai-trigger-icon {
+    width: 16px;
+    height: 16px;
+}
+
+.spin-animation {
+    animation: spin 1.5s linear infinite;
+}
+
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.feed-author-avatar-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
 }

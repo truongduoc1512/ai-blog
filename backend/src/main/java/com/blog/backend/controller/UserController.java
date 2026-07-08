@@ -44,11 +44,24 @@ public class UserController {
                 .map(item -> item.getAuthority())
                 .findFirst().orElse("ROLE_USER");
 
+        UserResponse profile = userService.getUserProfile(userDetails.getUsername());
+
         return new JwtResponse(jwt, 
                                userDetails.getId(), 
                                userDetails.getUsername(), 
                                userDetails.getEmail(), 
-                               role);
+                               role,
+                               profile.getFullName(),
+                               profile.getBio(),
+                               profile.getAvatar(),
+                               profile.getCoverPhoto());
+    }
+
+    @PutMapping("/profile")
+    public UserResponse updateProfile(@RequestBody com.blog.backend.dto.ProfileRequest request) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String username = authentication.getName();
+        return userService.updateProfile(request, username);
     }
 
     @GetMapping

@@ -46,6 +46,26 @@ public class UserService {
                 .collect(Collectors.toList());
     }
 
+    public UserResponse getUserProfile(String username) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng với username: " + username));
+        return mapToResponse(user);
+    }
+
+
+    public UserResponse updateProfile(com.blog.backend.dto.ProfileRequest request, String username) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng với username: " + username));
+        
+        user.setFullName(request.getFullName());
+        user.setBio(request.getBio());
+        user.setAvatar(request.getAvatar());
+        user.setCoverPhoto(request.getCoverPhoto());
+        
+        User updatedUser = userRepository.save(user);
+        return mapToResponse(updatedUser);
+    }
+
     private UserResponse mapToResponse(User user) {
         UserResponse response = new UserResponse();
         response.setId(user.getId());
@@ -53,6 +73,9 @@ public class UserService {
         response.setEmail(user.getEmail());
         response.setFullName(user.getFullName());
         response.setRole(user.getRole());
+        response.setBio(user.getBio());
+        response.setAvatar(user.getAvatar());
+        response.setCoverPhoto(user.getCoverPhoto());
         response.setCreatedAt(user.getCreatedAt());
         response.setUpdatedAt(user.getUpdatedAt());
         return response;

@@ -32,6 +32,18 @@ public class User {
 
     private String role; // e.g., "ROLE_USER", "ROLE_ADMIN"
 
+    @Lob
+    @Column(name = "bio", columnDefinition = "LONGTEXT")
+    private String bio;
+
+    @Lob
+    @Column(name = "avatar", columnDefinition = "LONGTEXT")
+    private String avatar;
+
+    @Lob
+    @Column(name = "cover_photo", columnDefinition = "LONGTEXT")
+    private String coverPhoto;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

@@ -27,8 +27,8 @@ public class PostService {
         User author = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy User với tên đăng nhập này!"));
 
-        // 2. Tạo bản tóm tắt tự động bằng Gemini AI
-        String summary = geminiService.generateSummary(request.getContent());
+        // 2. Không tạo bản tóm tắt tự động bằng Gemini AI nữa (chuyển sang yêu cầu on-demand)
+        String summary = null;
 
         // 3. Chuyển dữ liệu từ DTO sang Entity
         Post post = Post.builder()
@@ -93,6 +93,19 @@ public class PostService {
         postRepository.delete(post);
     }
 
+    // Hàm tóm tắt bài viết bằng Gemini AI theo yêu cầu (on-demand)
+    public PostResponse summarizePost(Long id) {
+        Post post = postRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy bài viết với ID: " + id));
+
+        // Gọi Gemini AI để tạo bản tóm tắt
+        String summary = geminiService.generateSummary(post.getContent());
+        post.setSummary(summary);
+
+        Post updatedPost = postRepository.save(post);
+        return mapToResponse(updatedPost);
+    }
+
     // Hàm tiện ích: Biến Entity Post thành DTO PostResponse
     private PostResponse mapToResponse(Post post) {
         PostResponse response = new PostResponse();
@@ -102,6 +115,7 @@ public class PostService {
         response.setSummary(post.getSummary());
         response.setAuthorName(post.getAuthor().getFullName()); // Lấy tên từ bảng User sang
         response.setAuthorUsername(post.getAuthor().getUsername()); // Lấy username để định danh duy nhất
+        response.setAuthorAvatar(post.getAuthor().getAvatar()); // Lấy ảnh đại diện từ bảng User sang
         response.setCreatedAt(post.getCreatedAt());
         return response;
     }
